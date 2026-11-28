@@ -1,11 +1,19 @@
 """Unit tests require no network or login credentials."""
+from http.client import InvalidURL
+import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 import radar
 
@@ -30,16 +38,16 @@ class RadarTests(unittest.TestCase):
     def setUp(self):
         # Test fixtures describe October 2026 promotions. Never compare them
         # against the runner's real clock or read/write production state.
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        root = Path(temp.name)
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        base = Path(temp_dir.name)
         patches = [
             patch.object(radar, "utc_now", return_value=NOW),
-            patch.object(radar, "SENT_FILE", root / "sent.json"),
-            patch.object(radar, "CURRENT_FILE", root / "current.json"),
-            patch.object(radar, "FIRST_SEEN_FILE", root / "first_seen.json"),
-            patch.object(radar, "EXPIRED_FILE", root / "expired.json"),
-            patch.object(radar, "OUTPUT_FILE", root / "FREE_GAMES.md"),
+            patch.object(radar, "SENT_FILE", base / "data/sent.json"),
+            patch.object(radar, "CURRENT_FILE", base / "data/current.json"),
+            patch.object(radar, "FIRST_SEEN_FILE", base / "data/first_seen.json"),
+            patch.object(radar, "EXPIRED_FILE", base / "data/expired.json"),
+            patch.object(radar, "OUTPUT_FILE", base / "FREE_GAMES.md"),
             patch.dict(os.environ, {"BARK_URL": "", "NTFY_TOPIC": "", "MAX_PUSH": "8"}),
         ]
         for patcher in patches:
@@ -100,6 +108,7 @@ class RadarTests(unittest.TestCase):
             with (
                 patch.object(radar, "SENT_FILE", Path(temp) / "data" / "sent.json"),
                 patch.object(radar, "CURRENT_FILE", Path(temp) / "data" / "current.json"),
+                patch.object(radar, "EXPIRED_FILE", Path(temp) / "data" / "expired.json"),
                 patch.object(radar, "FIRST_SEEN_FILE", Path(temp) / "first_seen.json"),
                 patch.object(radar, "OUTPUT_FILE", Path(temp) / "FREE_GAMES.md"),
                 patch.object(radar, "collect_games", return_value=([game], [], {"Epic"})),
@@ -107,8 +116,8 @@ class RadarTests(unittest.TestCase):
                 patch.dict(os.environ, {"BARK_URL": "https://api.day.app/test",
                                         "MAX_PUSH": "8"}),
             ):
-                radar.scan()
-                radar.scan()
+                radar.scan(now=NOW)
+                radar.scan(now=NOW)
                 self.assertEqual(bark.call_count, 1)
                 self.assertIn("bark:" + game["id"], json.loads(radar.SENT_FILE.read_text()))
                 self.assertIn("bark:" + radar.game_fingerprint(game), json.loads(radar.SENT_FILE.read_text()))
@@ -122,10 +131,12 @@ class RadarTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             sent_path = Path(temp) / "data" / "sent.json"
             current_path = Path(temp) / "data" / "current.json"
+            expired_path = Path(temp) / "data" / "expired.json"
             md_path = Path(temp) / "FREE_GAMES.md"
             with (
                 patch.object(radar, "SENT_FILE", sent_path),
                 patch.object(radar, "CURRENT_FILE", current_path),
+                patch.object(radar, "EXPIRED_FILE", expired_path),
                 patch.object(radar, "FIRST_SEEN_FILE", Path(temp) / "first_seen.json"),
                 patch.object(radar, "OUTPUT_FILE", md_path),
                 patch.object(radar, "collect_games", return_value=([game], [], {"Epic"})),
@@ -133,7 +144,7 @@ class RadarTests(unittest.TestCase):
                 patch.object(radar, "ntfy_notify") as ntfy,
                 patch.dict(os.environ, {"BARK_URL": "", "NTFY_TOPIC": ""}),
             ):
-                radar.scan()
+                radar.scan(now=NOW)
                 self.assertTrue(md_path.exists())
                 self.assertIn("No Push Needed", md_path.read_text())
                 saved_games = json.loads(current_path.read_text())
@@ -238,11 +249,12 @@ class RadarTests(unittest.TestCase):
                 "end": "2026-10-20T00:00:00Z", "note": "Test"}
         with tempfile.TemporaryDirectory() as temp:
             sent_path = Path(temp) / "sent.json"
-            sent_path.write_text(json.dumps({game["id"]: radar.utc_now().isoformat()}),
+            sent_path.write_text(json.dumps({game["id"]: NOW.isoformat()}),
                                  encoding="utf-8")
             with (
                 patch.object(radar, "SENT_FILE", sent_path),
                 patch.object(radar, "CURRENT_FILE", Path(temp) / "current.json"),
+                patch.object(radar, "EXPIRED_FILE", Path(temp) / "expired.json"),
                 patch.object(radar, "FIRST_SEEN_FILE", Path(temp) / "first_seen.json"),
                 patch.object(radar, "OUTPUT_FILE", Path(temp) / "FREE_GAMES.md"),
                 patch.object(radar, "collect_games", return_value=([game], [], {"Epic"})),
@@ -252,8 +264,8 @@ class RadarTests(unittest.TestCase):
                                         "NTFY_TOPIC": "freegame_" + "z" * 25,
                                         "MAX_PUSH": "8"}),
             ):
-                radar.scan()
-                radar.scan()
+                radar.scan(now=NOW)
+                radar.scan(now=NOW)
                 self.assertEqual(bark.call_count, 0)
                 self.assertEqual(ntfy.call_count, 1)
                 state = json.loads(sent_path.read_text())
@@ -455,7 +467,7 @@ class RadarTests(unittest.TestCase):
                   patch.object(radar, "bark_notify") as bark,
                   patch.dict(os.environ, {"BARK_URL": "https://api.day.app/test",
                                           "NTFY_TOPIC": ""})):
-                radar.scan()
+                radar.scan(now=NOW)
                 bark.assert_not_called()
                 md = radar.OUTPUT_FILE.read_text(encoding="utf-8")
                 self.assertIn("待核实（1）", md)
@@ -464,7 +476,236 @@ class RadarTests(unittest.TestCase):
     def test_epic_malformed_payload_is_error_not_zero_offers(self):
         with self.assertRaises(ValueError):
             radar.parse_epic({"data": {"Catalog": {}}}, NOW, "zh-CN")
+        with self.assertRaises(ValueError):
+            radar.parse_epic({"data": None}, NOW, "zh-CN")
+        with self.assertRaises(ValueError):
+            radar.parse_epic([], NOW, "zh-CN")
 
+    def test_markdown_sanitizes_html_newlines_and_url_injection(self):
+        malicious_active = {
+            "platform": "Steam",
+            "title": "Free [Game]\r\n<script>alert(1)</script><a href='https://evil.example'>Click</a>",
+            "url": "https://www.gamerpower.com/open/game-(steam))** [Phishing](https://evil.example)",
+            "added_at": "2026-10-10T12:00:00Z",
+            "end": "N/A",
+            "note": "Line1\n<img src=x onerror=alert(1)>",
+        }
+        unsafe_scheme = {
+            "platform": "Epic",
+            "title": "Bad Scheme",
+            "url": "javascript:alert(document.domain)",
+            "added_at": "2026-10-10T12:00:00Z",
+            "start": "2026-10-09T15:00:00Z",
+            "end": "2026-10-16T15:00:00Z",
+            "note": "Note",
+        }
+        md = radar.markdown_games([malicious_active, unsafe_scheme], ["Warn\n<b>tag</b>"])
+        self.assertNotIn("<script>", md)
+        self.assertNotIn("<a href", md)
+        self.assertNotIn("<img", md)
+        self.assertNotIn("<b>", md)
+        self.assertNotIn("javascript:", md)
+        self.assertIn("（链接不可用）", md)
+        self.assertIn("%28steam%29%29", md)
+        self.assertNotIn(")[Phishing](", md)
+
+    def test_bark_never_leaks_secret_key_in_exceptions(self):
+        secret = "SUPER_SECRET_BARK_DEVICE_KEY_999"
+        for bad_url in (
+            f"https://api.day.app:{secret}",
+            f"https://api.day.app/{secret} with space",
+            f"https://127.0.0.1/{secret}",
+            f"https://169.254.169.254/{secret}",
+            f"https://localhost/{secret}",
+        ):
+            with self.assertRaises(ValueError) as ctx:
+                radar.normalize_bark_url(bad_url)
+            self.assertNotIn(secret, str(ctx.exception))
+            self.assertIsNone(ctx.exception.__cause__)
+
+        http_err = HTTPError(
+            f"https://api.day.app/{secret}",
+            403,
+            "Forbidden",
+            hdrs=None,
+            fp=io.BytesIO(b""),
+        )
+        with patch.object(radar, "urlopen", side_effect=http_err):
+            with self.assertRaises(RuntimeError) as ctx:
+                radar.bark_notify(
+                    f"https://api.day.app/{secret}",
+                    "t",
+                    "b",
+                    "https://store.epicgames.com/",
+                )
+            self.assertNotIn(secret, str(ctx.exception))
+            self.assertIn("HTTP 403", str(ctx.exception))
+            self.assertIsNone(ctx.exception.__cause__)
+
+        with patch.object(radar, "urlopen", side_effect=InvalidURL(f"bad '/{secret}'")):
+            with patch.object(radar.time, "sleep"):
+                with self.assertRaises(RuntimeError) as ctx:
+                    radar.bark_notify(
+                        f"https://api.day.app/{secret}",
+                        "t",
+                        "b",
+                        "https://store.epicgames.com/",
+                    )
+                self.assertNotIn(secret, str(ctx.exception))
+                self.assertIsNone(ctx.exception.__cause__)
+
+        with self.assertRaises(ValueError):
+            radar.bark_notify(
+                f"https://api.day.app/{secret}",
+                "t",
+                "b",
+                "javascript:alert(1)",
+            )
+
+    def test_ntfy_and_fetch_json_transient_retries_and_bounds(self):
+        class OkResponse:
+            status = 200
+            def __init__(self, body=b'{"id":"ok"}'):
+                self._body = body
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                pass
+            def read(self, amt=None):
+                return self._body if amt is None else self._body[:amt]
+
+        transient_502 = HTTPError("https://ntfy.sh/", 502, "Bad Gateway", None, io.BytesIO(b""))
+        topic = "freegame_" + ("k" * 24)
+        with (
+            patch.object(radar, "urlopen", side_effect=[transient_502, OkResponse()]) as mocked,
+            patch.object(radar.time, "sleep") as sleep_mock,
+        ):
+            radar.ntfy_notify(topic, "标题", "正文", "https://store.epicgames.com/")
+            self.assertEqual(mocked.call_count, 2)
+            sleep_mock.assert_called_once()
+
+        not_found = HTTPError("https://example.com/api", 404, "Not Found", None, io.BytesIO(b""))
+        with (
+            patch.object(radar, "urlopen", side_effect=not_found) as mocked_404,
+            patch.object(radar.time, "sleep") as sleep_404,
+        ):
+            with self.assertRaises(RuntimeError):
+                radar.fetch_json("https://example.com/api")
+            self.assertEqual(mocked_404.call_count, 1)
+            sleep_404.assert_not_called()
+
+        oversized = OkResponse(b"x" * (radar.MAX_CATALOG_BYTES + 10))
+        with (
+            patch.object(radar, "urlopen", return_value=oversized),
+            patch.object(radar.time, "sleep"),
+        ):
+            with self.assertRaises(RuntimeError):
+                radar.fetch_json("https://example.com/api")
+
+    def test_epic_null_fields_home_slug_and_duplicate_promo_groups(self):
+        item = {
+            "id": "abc",
+            "title": "Mystery Game",
+            "offerMappings": None,
+            "catalogNs": {"mappings": None},
+            "productSlug": "mystery-game/home",
+            "price": {"totalPrice": {"originalPrice": 2000, "discountPrice": 0}},
+            "promotions": {
+                "promotionalOffers": [
+                    None,
+                    {"promotionalOffers": [None, {"startDate": "2026-10-09T00:00:00Z", "endDate": "2026-10-16T00:00:00Z"}]},
+                    {"promotionalOffers": [{"startDate": "2026-10-10T00:00:00Z", "endDate": "2026-10-17T00:00:00Z"}]},
+                ]
+            },
+        }
+        games = radar.parse_epic({"data": {"Catalog": {"searchStore": {"elements": [item]}}}}, NOW, "zh-CN")
+        self.assertEqual(len(games), 1)
+        self.assertEqual(games[0]["url"], "https://store.epicgames.com/zh-CN/p/mystery-game")
+
+    def test_pruning_preserves_long_running_active_and_drops_garbage(self):
+        very_old = (NOW - radar.timedelta(days=200)).isoformat()
+        game = {
+            "id": "steam:gamerpower:3716",
+            "platform": "Steam",
+            "title": "Long Running Giveaway",
+            "url": "https://www.gamerpower.com/open/long-running",
+            "end": "N/A",
+            "note": "Test",
+        }
+        radar.FIRST_SEEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        radar.FIRST_SEEN_FILE.write_text(
+            json.dumps({game["id"]: very_old, "vanished:old": very_old}),
+            encoding="utf-8",
+        )
+        radar.SENT_FILE.write_text(
+            json.dumps({
+                f"bark:{game['id']}": very_old,
+                "bark:vanished:old": very_old,
+                "corrupt:key": "not-a-timestamp",
+            }),
+            encoding="utf-8",
+        )
+        with (
+            patch.object(radar, "collect_games", return_value=([game], [], {"Steam"})),
+            patch.object(radar, "bark_notify") as bark,
+            patch.dict(os.environ, {"BARK_URL": "https://api.day.app/testkey", "MAX_PUSH": ""}),
+        ):
+            radar.scan(now=NOW)
+            bark.assert_not_called()
+        seen = json.loads(radar.FIRST_SEEN_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(seen[game["id"]], very_old)
+        self.assertNotIn("vanished:old", seen)
+        sent = json.loads(radar.SENT_FILE.read_text(encoding="utf-8"))
+        self.assertIn(f"bark:{game['id']}", sent)
+        self.assertNotIn("bark:vanished:old", sent)
+        self.assertNotIn("corrupt:key", sent)
+
+    def test_collect_games_concurrent_and_epic_fallback(self):
+        steam_payload = [{
+            "id": 99,
+            "title": "Concurrent Steam Game",
+            "type": "Game",
+            "platforms": "Steam",
+            "open_giveaway_url": "https://www.gamerpower.com/open/concurrent-steam",
+            "description": "Full free game",
+            "end_date": "N/A",
+        }]
+        epic_fallback_payload = [{
+            "id": 100,
+            "title": "Fallback Epic Game",
+            "type": "Game",
+            "platforms": "Epic Games Store",
+            "open_giveaway_url": "https://www.gamerpower.com/open/fallback-epic",
+            "description": "Full free game",
+            "end_date": "N/A",
+        }]
+
+        def fake_fetch(url):
+            if "epicgames.com" in url:
+                raise RuntimeError("Epic down")
+            if "platform=steam" in url:
+                return steam_payload
+            return epic_fallback_payload
+
+        with patch.object(radar, "fetch_json", side_effect=fake_fetch):
+            games, errors, verified = radar.collect_games(NOW)
+        self.assertEqual(verified, {"Steam"})
+        self.assertEqual({g["platform"] for g in games}, {"Epic", "Steam"})
+        self.assertTrue(any("备用数据源" in e for e in errors))
+
+    def test_cli_test_push_exits_nonzero_without_leaking_secret(self):
+        secret = "TOP_SECRET_KEY_12345"
+        with (
+            patch.dict(os.environ, {"BARK_URL": f"https://api.day.app/{secret}", "NTFY_TOPIC": ""}),
+            patch.object(radar, "urlopen", side_effect=URLError("network unreachable")),
+            patch.object(radar.time, "sleep"),
+            patch.object(sys, "argv", ["radar.py", "--test-push"]),
+            patch("sys.stdout", new_callable=io.StringIO) as stdout,
+        ):
+            with self.assertRaises(SystemExit) as ctx:
+                radar.main()
+            self.assertEqual(ctx.exception.code, 1)
+            self.assertNotIn(secret, stdout.getvalue())
 
 
 if __name__ == "__main__":
