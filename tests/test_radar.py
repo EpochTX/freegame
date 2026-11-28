@@ -27,6 +27,25 @@ def epic_offer(title, identifier, original=1999, discount=0,
 
 
 class RadarTests(unittest.TestCase):
+    def setUp(self):
+        # Test fixtures describe October 2026 promotions. Never compare them
+        # against the runner's real clock or read/write production state.
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        patches = [
+            patch.object(radar, "utc_now", return_value=NOW),
+            patch.object(radar, "SENT_FILE", root / "sent.json"),
+            patch.object(radar, "CURRENT_FILE", root / "current.json"),
+            patch.object(radar, "FIRST_SEEN_FILE", root / "first_seen.json"),
+            patch.object(radar, "EXPIRED_FILE", root / "expired.json"),
+            patch.object(radar, "OUTPUT_FILE", root / "FREE_GAMES.md"),
+            patch.dict(os.environ, {"BARK_URL": "", "NTFY_TOPIC": "", "MAX_PUSH": "8"}),
+        ]
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def test_epic_only_current_paid_to_free(self):
         data = {"data": {"Catalog": {"searchStore": {"elements": [
             epic_offer("Free this week", "123"),
