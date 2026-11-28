@@ -5,7 +5,7 @@
 name: Free Games Radar
 
 on:
-  # push triggers offline unit tests only; no scan and no notification.
+  # Push runs offline tests; an explicit [scan now] commit also triggers a scan.
   push:
     branches: [main]
     paths:
@@ -64,7 +64,7 @@ jobs:
         run: python radar.py --test-push
 
       - name: Scan free games and notify
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'test') }}
+        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'test') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[scan now]')) }}
         env:
           BARK_URL: ${{ secrets.BARK_URL }}
           # ================= Android / ntfy（默认关闭）=================
@@ -81,7 +81,7 @@ jobs:
         run: python radar.py
 
       - name: Commit updated state and game list
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'test') }}
+        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'test') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[scan now]')) }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
