@@ -1,24 +1,13 @@
 [
   {
-    "id": "epic:db1202a30c5541dd99cdf54c918a9348:2026-10-15",
+    "id": "epic:f0a333114190492c84a9decd2bb43875:2026-11-26",
     "platform": "Epic",
-    "title": "Agent A - 伪装游戏",
-    "url": "https://store.epicgames.com/zh-CN/p/agent-a-a-puzzle-in-disguise-42fe5f",
-    "start": "2026-10-15T15:00:00+00:00",
-    "end": "2026-10-22T15:00:00+00:00",
+    "title": "Bread and Fred",
+    "url": "https://store.epicgames.com/zh-CN/p/bread-and-fred-1db362",
+    "start": "2026-11-26T16:00:00+00:00",
+    "end": "2026-12-03T16:00:00+00:00",
     "note": "Epic 官方限时免费；领取时请核对账号所在地区。",
-    "added_at": "2026-10-15T17:46:17.460343+00:00",
-    "status": "active"
-  },
-  {
-    "id": "epic:6a846880836044a2adad614ac771f487:2026-10-15",
-    "platform": "Epic",
-    "title": "Bad Cheese",
-    "url": "https://store.epicgames.com/zh-CN/p/bad-cheese-4256d9",
-    "start": "2026-10-15T15:00:00+00:00",
-    "end": "2026-10-22T15:00:00+00:00",
-    "note": "Epic 官方限时免费；领取时请核对账号所在地区。",
-    "added_at": "2026-10-15T17:46:17.460343+00:00",
+    "added_at": "2026-11-28T08:01:45.951252+00:00",
     "status": "active"
   },
   {
@@ -29,6 +18,16 @@
     "end": "N/A",
     "note": "GamerPower 第三方活动；可能需领码、额外账号或满足地区条件。",
     "added_at": "2026-10-10T13:37:45+00:00",
+    "status": "active"
+  },
+  {
+    "id": "steam:gamerpower:3859",
+    "platform": "Steam",
+    "title": "Vertical Drop Heroes HD Steam Key Giveaway",
+    "url": "https://www.gamerpower.com/open/vertical-drop-heroes-hd-steam-key-giveaway",
+    "end": "2026-11-28 23:59:00",
+    "note": "GamerPower 第三方活动；可能需领码、额外账号或满足地区条件。",
+    "added_at": "2026-11-28T08:01:45.951252+00:00",
     "status": "active"
   }
 ]
