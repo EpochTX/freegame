@@ -53,6 +53,7 @@ FINGERPRINT_SUFFIX_RE = re.compile(
 FINGERPRINT_PLATFORM_RE = re.compile(r"\s*\((?:steam|epic(?: games store)?)\)\s*$")
 NON_WORD_RE = re.compile(r"[^\w]+", flags=re.UNICODE)
 CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+DNS_TLD_RE = re.compile(r"[a-z]{2,63}|xn--[a-z0-9-]{2,59}")
 UNSAFE_URL_CHARS = {
     " ": "%20",
     "(": "%28",
@@ -95,6 +96,18 @@ def _read_bounded(response, limit: int) -> bytes:
     return body
 
 
+def _is_non_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return (
+        not ip.is_global
+        or ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
 def _is_disallowed_host(hostname: str) -> bool:
     host = hostname.strip().lower().rstrip(".")
     if not host or host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
@@ -102,15 +115,14 @@ def _is_disallowed_host(hostname: str) -> bool:
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
-        return False
-    return (
-        ip.is_private
-        or ip.is_loopback
-        or ip.is_link_local
-        or ip.is_multicast
-        or ip.is_reserved
-        or ip.is_unspecified
-    )
+        if ":" in host or "." not in host:
+            return True
+        tld = host.rsplit(".", 1)[-1]
+        return not bool(DNS_TLD_RE.fullmatch(tld))
+    mapped = getattr(ip, "ipv4_mapped", None)
+    if mapped is not None and _is_non_public_ip(mapped):
+        return True
+    return _is_non_public_ip(ip)
 
 
 def _escape_url_part(part: str) -> str:
@@ -329,7 +341,11 @@ def collect_games(now: datetime) -> tuple[list[dict], list[str], set[str]]:
     return sorted(unique.values(), key=lambda g: (g["platform"], g["title"].casefold())), errors, verified
 
 
-def record_first_seen(games: list[dict], now: datetime) -> dict[str, str]:
+def record_first_seen(
+    games: list[dict],
+    now: datetime,
+    retained_ids: set[str] | None = None,
+) -> dict[str, str]:
     """Persist when this radar first recorded each giveaway, across scan gaps.
 
     Pre-existing games receive their first tracked timestamp on upgrade; this
@@ -343,7 +359,7 @@ def record_first_seen(games: list[dict], now: datetime) -> dict[str, str]:
         seen = {}
     cutoff = now - timedelta(days=180)
     upper_bound = now + CLOCK_SKEW_GRACE
-    active_ids = {str(game["id"]) for game in games}
+    active_ids = {str(game["id"]) for game in games} | set(retained_ids or ())
     recent: dict[str, str] = {}
     for identifier, raw in seen.items():
         key = str(identifier)
@@ -852,14 +868,20 @@ def scan(now: datetime | None = None) -> None:
         print("通知已关闭：未配置任何推送 Secret；只扫描并更新免费游戏列表。")
     now = now or utc_now()
     fresh, warnings, verified = collect_games(now)
-    seen = record_first_seen(fresh, now)
+    unverified_ids = {
+        str(g["id"])
+        for g in load_games(CURRENT_FILE)
+        if g.get("platform") not in verified
+    }
+    seen = record_first_seen(fresh, now, retained_ids=unverified_ids)
     games, expired = reconcile_games(fresh, now, verified)
     for warning in warnings:
         print("提示：", sanitize_log_text(warning))
     sent = read_sent()
     upgrade_old_game_state(sent)
     fresh_ids = {g["id"] for g in fresh}
-    sent = _prune_sent(sent, fresh_ids, now)
+    tracked_ids = fresh_ids | {str(g["id"]) for g in games}
+    sent = _prune_sent(sent, tracked_ids, now)
     limit = _parse_max_push()
     counts = {channel: 0 for channel in channels}
     failures = []

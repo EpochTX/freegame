@@ -707,6 +707,73 @@ class RadarTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, 1)
             self.assertNotIn(secret, stdout.getvalue())
 
+    def test_ssrf_blocks_cgnat_mapped_ipv6_and_inet_aton_hosts(self):
+        secret = "SECRET_DEVICE_KEY_777"
+        for bad_host in (
+            "100.64.0.1",
+            "127.1",
+            "2130706433",
+            "0x7f000001",
+            "0177.0.0.1",
+            "[::ffff:127.0.0.1]",
+            "[::ffff:100.64.0.1]",
+            "intranet",
+        ):
+            with self.assertRaises(ValueError) as ctx:
+                radar.normalize_bark_url(f"https://{bad_host}/{secret}")
+            self.assertNotIn(secret, str(ctx.exception))
+
+    def test_transient_outage_does_not_prune_old_active_or_repushe_on_recovery(self):
+        very_old = (NOW - radar.timedelta(days=200)).isoformat()
+        epic_game = {
+            "id": "epic:steady:2026-10-09",
+            "platform": "Epic",
+            "title": "Steady Epic Game",
+            "url": "https://store.epicgames.com/zh-CN/p/steady",
+            "start": "2026-10-09T15:00:00+00:00",
+            "end": "2026-10-16T15:00:00+00:00",
+            "note": "Epic",
+        }
+        long_steam = {
+            "id": "steam:gamerpower:3716",
+            "platform": "Steam",
+            "title": "Long Running Steam Giveaway",
+            "url": "https://www.gamerpower.com/open/long-running",
+            "end": "N/A",
+            "note": "Steam",
+            "added_at": very_old,
+            "status": "active",
+        }
+        radar.CURRENT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        radar.CURRENT_FILE.write_text(json.dumps([epic_game, long_steam]), encoding="utf-8")
+        radar.FIRST_SEEN_FILE.write_text(
+            json.dumps({epic_game["id"]: NOW.isoformat(), long_steam["id"]: very_old}),
+            encoding="utf-8",
+        )
+        radar.SENT_FILE.write_text(
+            json.dumps({
+                f"bark:{epic_game['id']}": NOW.isoformat(),
+                f"bark:{long_steam['id']}": very_old,
+            }),
+            encoding="utf-8",
+        )
+        with (
+            patch.object(radar, "bark_notify") as bark,
+            patch.dict(os.environ, {"BARK_URL": "https://api.day.app/testkey", "MAX_PUSH": "8"}),
+        ):
+            # Scan 1: Steam source fails transiently while Epic succeeds
+            with patch.object(radar, "collect_games", return_value=([epic_game], ["Steam 数据源失败"], {"Epic"})):
+                radar.scan(now=NOW)
+            # Scan 2: Steam source recovers 6 hours later
+            later = NOW + radar.timedelta(hours=6)
+            recovered_steam = {k: v for k, v in long_steam.items() if k not in {"added_at", "status"}}
+            with patch.object(radar, "collect_games", return_value=([epic_game, recovered_steam], [], {"Epic", "Steam"})):
+                radar.scan(now=later)
+            bark.assert_not_called()
+        seen = json.loads(radar.FIRST_SEEN_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(seen[long_steam["id"]], very_old)
+
 
 if __name__ == "__main__":
     unittest.main()
+
