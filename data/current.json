@@ -1,16 +1,5 @@
 [
   {
-    "id": "epic:72bd05148adb4e2cacb8b2efaa4c0297:2026-12-03",
-    "platform": "Epic",
-    "title": "Strange Antiquities",
-    "url": "https://store.epicgames.com/zh-CN/p/strange-antiquities-e37660",
-    "start": "2026-12-03T16:00:00+00:00",
-    "end": "2026-12-10T16:00:00+00:00",
-    "note": "Epic 官方限时免费；领取时请核对账号所在地区。",
-    "added_at": "2026-12-04T08:17:24.323970+00:00",
-    "status": "active"
-  },
-  {
     "id": "steam:gamerpower:1302",
     "platform": "Steam",
     "title": "Call of Juarez: Gunslinger (Steam) Giveaway",

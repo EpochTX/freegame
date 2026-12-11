@@ -1,5 +1,17 @@
 [
   {
+    "id": "epic:72bd05148adb4e2cacb8b2efaa4c0297:2026-12-03",
+    "platform": "Epic",
+    "title": "Strange Antiquities",
+    "url": "https://store.epicgames.com/zh-CN/p/strange-antiquities-e37660",
+    "start": "2026-12-03T16:00:00+00:00",
+    "end": "2026-12-10T16:00:00+00:00",
+    "note": "Epic 官方限时免费；领取时请核对账号所在地区。",
+    "added_at": "2026-12-04T08:17:24.323970+00:00",
+    "invalid_reason": "已到截止时间",
+    "invalid_at": "2026-12-10T16:00:00+00:00"
+  },
+  {
     "id": "epic:f0a333114190492c84a9decd2bb43875:2026-11-26",
     "platform": "Epic",
     "title": "Bread and Fred",
