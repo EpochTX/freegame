@@ -4,16 +4,11 @@
 
 > 🕒 **加入时间**指本雷达首次收录时间；Epic 已知起止时间显示为北京时间。 Steam 未提供时区的截止时间保留来源原文，不擅自换算。
 
-**当前：3 款可领取 · 7 款已失效 · 0 款待核实**
+**当前：2 款可领取 · 8 款已失效 · 0 款待核实**
 
-## ✅ 正在免费领取（3）
+## ✅ 正在免费领取（2）
 
-### Steam（3）
-
-- **[Breathedge (Steam) Key Giveaway](https://www.gamerpower.com/open/breathedge-steam-key-giveaway)**
-  - 📥 **加入时间**：2026-12-19 06:46（北京时间）
-  - ⏳ **截止时间**：2026-12-19 23:59（来源未注明时区）
-  - ℹ️ GamerPower 第三方活动；可能需领码、额外账号或满足地区条件。
+### Steam（2）
 
 - **[Dwarven Realms (Steam) Key Giveaway](https://www.gamerpower.com/open/dwarven-realms-steam-key-giveaway)**
   - 📥 **加入时间**：2026-10-10 21:37（北京时间）
@@ -25,7 +20,7 @@
   - ⏳ **截止时间**：2026-12-20 23:59（来源未注明时区）
   - ℹ️ GamerPower 第三方活动；可能需领码、额外账号或满足地区条件。
 
-## ⛔ 已结束 / 已失效（7）
+## ⛔ 已结束 / 已失效（8）
 
 > 保留最近 60 天内最多 80 条失效记录。“来源不再列出”表示本雷达已无法确认该优惠，并非官方宣布结束。
 
@@ -63,7 +58,14 @@
   - 📅 **记录时间**：2026-10-22 23:00（北京时间）
   - ℹ️ Epic 官方限时免费；领取时请核对账号所在地区。
 
-### Steam（3）
+### Steam（4）
+
+- **[Breathedge (Steam) Key Giveaway](https://www.gamerpower.com/open/breathedge-steam-key-giveaway)**
+  - 📥 **加入时间**：2026-12-19 06:46（北京时间）
+  - ⏳ **截止时间**：2026-12-19 23:59（来源未注明时区）
+  - ⛔ **状态**：来源不再列出
+  - 📅 **记录时间**：2026-12-20 01:38（北京时间）
+  - ℹ️ GamerPower 第三方活动；可能需领码、额外账号或满足地区条件。
 
 - **[Letter Quest: Grimm's Journey Remastered Steam Key Giveaway](https://www.gamerpower.com/open/letter-quest-grimm-s-journey-remastered-steam-key-giveaway)**
   - 📥 **加入时间**：2026-12-14 23:38（北京时间）
