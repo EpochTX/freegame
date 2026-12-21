@@ -1,5 +1,6 @@
 """Unit tests require no network or login credentials."""
 from http.client import InvalidURL
+import gzip
 import io
 import json
 import os
@@ -773,7 +774,326 @@ class RadarTests(unittest.TestCase):
         seen = json.loads(radar.FIRST_SEEN_FILE.read_text(encoding="utf-8"))
         self.assertEqual(seen[long_steam["id"]], very_old)
 
+    def test_epic_vaulted_mystery_game_and_unrevealed_placeholder(self):
+        vaulted_live = {
+            "id": "81a75596086e4f83892d91474be74590",
+            "title": "Graveyard Keeper",
+            "offerType": "OTHERS",
+            "productSlug": "graveyard-keeper-fa5116",
+            "urlSlug": "holidaysale-mysterygame5-2026",
+            "categories": [{"path": "freegames/vaulted"}, {"path": "freegames"}],
+            "customAttributes": [
+                {"key": "com.epicgames.app.freegames.vault.slug", "value": "free-games"},
+                {"key": "com.epicgames.app.productSlug", "value": "graveyard-keeper-fa5116"},
+            ],
+            "price": {"totalPrice": {"originalPrice": 0, "discountPrice": 0}},
+            "promotions": {
+                "promotionalOffers": [{
+                    "promotionalOffers": [{
+                        "startDate": "2026-10-10T00:00:00.000Z",
+                        "endDate": "2026-10-11T00:00:00.000Z",
+                        "discountSetting": {"discountType": "PERCENTAGE", "discountPercentage": 0},
+                    }]
+                }]
+            },
+        }
+        vaulted_custom_attr_only = {
+            "id": "custom-attr-id",
+            "title": "Revealed Custom Attr Game",
+            "productSlug": "[]",
+            "urlSlug": "holidaysale-mysterygame4-2026",
+            "categories": [{"path": "freegames/vaulted"}],
+            "customAttributes": [
+                {"key": "com.epicgames.app.productSlug", "value": "revealed-game/home"},
+            ],
+            "price": {"totalPrice": {"originalPrice": 0, "discountPrice": 0}},
+            "promotions": {
+                "promotionalOffers": [{
+                    "promotionalOffers": [{
+                        "startDate": "2026-10-10T00:00:00.000Z",
+                        "endDate": "2026-10-11T00:00:00.000Z",
+                        "discountSetting": {"discountType": "PERCENTAGE", "discountPercentage": 0},
+                    }]
+                }]
+            },
+        }
+        unrevealed_placeholder = {
+            "id": "unrevealed-id",
+            "title": "Mystery Game 6 - Holiday Sale 2026",
+            "productSlug": "[]",
+            "urlSlug": "holidaysale-mysterygame6-2026",
+            "categories": [{"path": "freegames/vaulted"}],
+            "customAttributes": [
+                {"key": "com.epicgames.app.productSlug", "value": "[]"},
+            ],
+            "price": {"totalPrice": {"originalPrice": 0, "discountPrice": 0}},
+            "promotions": {
+                "promotionalOffers": [{
+                    "promotionalOffers": [{
+                        "startDate": "2026-10-10T00:00:00.000Z",
+                        "endDate": "2026-10-11T00:00:00.000Z",
+                        "discountSetting": {"discountType": "PERCENTAGE", "discountPercentage": 0},
+                    }]
+                }]
+            },
+        }
+        partial_discount_vault = {
+            "id": "partial-discount",
+            "title": "Not Free Vault",
+            "productSlug": "not-free-vault",
+            "categories": [{"path": "freegames/vaulted"}],
+            "price": {"totalPrice": {"originalPrice": 0, "discountPrice": 0}},
+            "promotions": {
+                "promotionalOffers": [{
+                    "promotionalOffers": [{
+                        "startDate": "2026-10-10T00:00:00.000Z",
+                        "endDate": "2026-10-11T00:00:00.000Z",
+                        "discountSetting": {"discountType": "PERCENTAGE", "discountPercentage": 50},
+                    }]
+                }]
+            },
+        }
+        data = {"data": {"Catalog": {"searchStore": {"elements": [
+            vaulted_live,
+            vaulted_custom_attr_only,
+            unrevealed_placeholder,
+            partial_discount_vault,
+            epic_offer("Always Free F2P", "f2p-1", original=0),
+        ]}}}}
+        games = radar.parse_epic(data, NOW, "zh-CN")
+        self.assertEqual({g["title"] for g in games}, {"Graveyard Keeper", "Revealed Custom Attr Game"})
+        by_title = {g["title"]: g for g in games}
+        self.assertEqual(by_title["Graveyard Keeper"]["url"], "https://store.epicgames.com/zh-CN/p/graveyard-keeper-fa5116")
+        self.assertEqual(by_title["Revealed Custom Attr Game"]["url"], "https://store.epicgames.com/zh-CN/p/revealed-game")
+
+    def test_epic_link_bundles_and_rejects_placeholder_url_slugs(self):
+        bundle_item = {
+            "title": "Fallout Classic Collection",
+            "offerType": "BUNDLE",
+            "offerMappings": [{"pageSlug": "fallout-classic-collection", "pageType": "bundle"}],
+        }
+        self.assertEqual(
+            radar.epic_link(bundle_item, "zh-CN"),
+            "https://store.epicgames.com/zh-CN/bundles/fallout-classic-collection",
+        )
+        mystery_urlslug_only = {
+            "title": "Mystery Title",
+            "productSlug": "[]",
+            "urlSlug": "holidaysale-mysterygame5-2026",
+        }
+        self.assertIn("/browse?", radar.epic_link(mystery_urlslug_only, "zh-CN"))
+        hex_urlslug_only = {
+            "title": "Hex Slug Game",
+            "productSlug": None,
+            "urlSlug": "0123456789abcdef0123456789abcdef",
+        }
+        self.assertIn("/browse?", radar.epic_link(hex_urlslug_only, "zh-CN"))
+
+    def test_epic_host_fallback_and_cn_region_lock_us_supplement(self):
+        cn_offer = epic_offer("Shared Game", "shared-1")
+        us_only_offer = epic_offer("US Only AAA", "us-only-1")
+        us_only_offer["productSlug"] = "us-only-aaa"
+
+        def fake_fetch(url):
+            if "store-site-backend-static-ipv4.ak.epicgames.com" in url and "country=CN" in url:
+                raise RuntimeError("ipv4 edge hiccup")
+            if "store-site-backend-static.ak.epicgames.com" in url and "country=CN" in url:
+                return {"data": {"Catalog": {"searchStore": {"elements": [cn_offer]}}}}
+            if "epicgames.com" in url and "country=US" in url:
+                return {"data": {"Catalog": {"searchStore": {"elements": [cn_offer, us_only_offer]}}}}
+            if "store.steampowered.com" in url:
+                return {"results_html": ""}
+            return []
+
+        with patch.object(radar, "fetch_json", side_effect=fake_fetch):
+            games, errors, verified = radar.collect_games(NOW)
+        self.assertEqual(verified, {"Epic", "Steam"})
+        self.assertEqual(errors, [])
+        by_title = {g["title"]: g for g in games}
+        self.assertEqual(set(by_title), {"Shared Game", "US Only AAA"})
+        self.assertNotIn("暂未开放", by_title["Shared Game"]["note"])
+        self.assertIn("CN 地区暂未开放", by_title["US Only AAA"]["note"])
+
+    def test_epic_official_zero_games_crosschecks_gamerpower_and_skips_mobile_only(self):
+        gp_epic = [
+            {
+                "id": 3901,
+                "title": "Graveyard Keeper (Epic Games) Giveaway",
+                "type": "Game",
+                "status": "Active",
+                "platforms": "PC, Epic Games Store",
+                "open_giveaway_url": "https://www.gamerpower.com/open/graveyard-keeper",
+                "description": "Free on Epic",
+                "end_date": "2026-10-12 23:59:00",
+            },
+            {
+                "id": 3889,
+                "title": "The Dark Meadow (Mobile) Giveaway",
+                "type": "Game",
+                "status": "Active",
+                "platforms": "Epic Games Store, Android, iOS",
+                "open_giveaway_url": "https://www.gamerpower.com/open/dark-meadow",
+                "description": "Mobile only",
+                "end_date": "2026-10-12 23:59:00",
+            },
+        ]
+
+        def fake_fetch(url):
+            if "epicgames.com" in url:
+                return {"data": {"Catalog": {"searchStore": {"elements": []}}}}
+            if "platform=epic-games-store" in url:
+                return gp_epic
+            if "store.steampowered.com" in url:
+                return {"results_html": ""}
+            return []
+
+        with patch.object(radar, "fetch_json", side_effect=fake_fetch):
+            games, errors, verified = radar.collect_games(NOW)
+        self.assertEqual(verified, {"Steam"})
+        self.assertEqual([g["id"] for g in games], ["epic:gamerpower:3901"])
+        self.assertTrue(any("未解析到有效限免" in e for e in errors))
+
+    def test_gamerpower_empty_dict_inactive_and_epic_games_fingerprint(self):
+        empty_payload = {"status": 0, "status_message": "No active giveaways available at the moment."}
+        self.assertEqual(radar.parse_gamerpower(empty_payload, "Steam"), [])
+        with self.assertRaises(ValueError):
+            radar.parse_gamerpower({"status": 1, "error": "bad"}, "Steam")
+
+        items = [
+            {
+                "id": 1,
+                "title": "Active Game (Steam) Giveaway",
+                "type": "Game",
+                "status": "Active",
+                "platforms": "PC, Steam",
+                "open_giveaway_url": "https://www.gamerpower.com/open/active",
+            },
+            {
+                "id": 2,
+                "title": "Expired Game (Steam) Giveaway",
+                "type": "Game",
+                "status": "Expired",
+                "platforms": "PC, Steam",
+                "open_giveaway_url": "https://www.gamerpower.com/open/expired",
+            },
+        ]
+        self.assertEqual([g["id"] for g in radar.parse_gamerpower(items, "Steam")], ["steam:gamerpower:1"])
+
+        official_epic = {"platform": "Epic", "title": "Graveyard Keeper"}
+        gp_epic = {"platform": "Epic", "title": "Graveyard Keeper (Epic Games) Giveaway"}
+        self.assertEqual(radar.game_fingerprint(official_epic), radar.game_fingerprint(gp_epic))
+
+    def test_steam_store_official_parser_and_gamerpower_outage_resilience(self):
+        steam_html = (
+            '<a href="https://store.steampowered.com/app/24010/Train/" data-ds-appid="24010" '
+            'class="search_result_row ds_collapse_flag">'
+            '<span class="title">Train Simulator Classic</span>'
+            '<div class="discount_block search_discount_block" data-price-final="599" data-discount="80"></div>'
+            '</a>'
+            '<a href="https://store.steampowered.com/app/400/Portal/" data-ds-appid="400" '
+            'class="search_result_row ds_collapse_flag">'
+            '<span class="title">Portal &amp; Friends</span>'
+            '<div class="discount_block search_discount_block" data-price-final="0" data-discount="100"></div>'
+            '</a>'
+        )
+        parsed = radar.parse_steam_store_search({"results_html": steam_html})
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["id"], "steam:store:400")
+        self.assertEqual(parsed[0]["title"], "Portal & Friends")
+        self.assertEqual(parsed[0]["url"], "https://store.steampowered.com/app/400/")
+
+        def fake_fetch(url):
+            if "epicgames.com" in url:
+                return {"data": {"Catalog": {"searchStore": {"elements": [epic_offer("Epic Game", "e1")]}}}}
+            if "store.steampowered.com" in url:
+                return {"results_html": steam_html}
+            raise RuntimeError("GamerPower down")
+
+        with patch.object(radar, "fetch_json", side_effect=fake_fetch):
+            games, errors, verified = radar.collect_games(NOW)
+        self.assertEqual(verified, {"Epic"})
+        self.assertIn("steam:store", verified.sources)
+        self.assertNotIn("steam:gamerpower", verified.sources)
+        self.assertIn("steam:store:400", {g["id"] for g in games})
+        self.assertTrue(any("Steam 数据源失败" in e for e in errors))
+
+    def test_reconcile_cross_source_fallback_and_recovery_preserves_state(self):
+        official = {
+            "id": "epic:81a755:2026-10-09",
+            "platform": "Epic",
+            "title": "Graveyard Keeper",
+            "url": "https://store.epicgames.com/zh-CN/p/graveyard-keeper-fa5116",
+            "start": "2026-10-09T16:00:00+00:00",
+            "end": "2026-10-16T16:00:00+00:00",
+            "note": "Epic 官方",
+            "added_at": "2026-10-09T17:00:00+00:00",
+        }
+        fallback = {
+            "id": "epic:gamerpower:3901",
+            "platform": "Epic",
+            "title": "Graveyard Keeper (Epic Games) Giveaway",
+            "url": "https://www.gamerpower.com/open/graveyard-keeper",
+            "end": "2026-10-16 23:59:00",
+            "note": "GamerPower",
+            "added_at": NOW.isoformat(),
+        }
+        radar.CURRENT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        radar.CURRENT_FILE.write_text(json.dumps([official]), encoding="utf-8")
+        # Step 1: Epic official fails, GamerPower fallback returns the same game
+        active, expired = radar.reconcile_games([fallback], NOW, radar.VerifiedPlatforms({"Steam"}, {"steam:gamerpower"}))
+        self.assertEqual(len(active), 1)
+        self.assertEqual(active[0]["id"], fallback["id"])
+        self.assertEqual(active[0]["status"], "active")
+        self.assertEqual(active[0]["added_at"], official["added_at"])
+        self.assertEqual(expired, [])
+        radar.save_json(radar.CURRENT_FILE, active)
+
+        # Step 2: Epic official recovers on the next scan
+        recovered = dict(official, added_at=(NOW + radar.timedelta(hours=4)).isoformat())
+        active2, expired2 = radar.reconcile_games(
+            [recovered],
+            NOW + radar.timedelta(hours=4),
+            radar.VerifiedPlatforms({"Epic", "Steam"}, {"epic:official", "steam:gamerpower"}),
+        )
+        self.assertEqual(len(active2), 1)
+        self.assertEqual(active2[0]["id"], official["id"])
+        self.assertEqual(active2[0]["added_at"], official["added_at"])
+        self.assertEqual(expired2, [])
+
+    def test_fetch_json_retries_cloudflare_522_and_decodes_gzip(self):
+        gz_payload = gzip.compress(b'[{"id": 1}]')
+
+        class GzResponse:
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                pass
+            def read(self, amt=None):
+                return gz_payload if amt is None else gz_payload[:amt]
+
+        cf_522 = HTTPError("https://www.gamerpower.com/api/giveaways", 522, "Timed Out", None, io.BytesIO(b""))
+        with (
+            patch.object(radar, "urlopen", side_effect=[cf_522, GzResponse()]) as mocked,
+            patch.object(radar.time, "sleep") as sleep_mock,
+        ):
+            data = radar.fetch_json("https://www.gamerpower.com/api/giveaways")
+            self.assertEqual(data, [{"id": 1}])
+            self.assertEqual(mocked.call_count, 2)
+            sleep_mock.assert_called_once()
+
+    def test_normalize_bark_chinese_placeholders_and_rejects_missing_key(self):
+        self.assertEqual(
+            radar.normalize_bark_url("https://api.day.app/mykey/推送标题/这里改成你自己的推送内容?ttl=600"),
+            "https://api.day.app/mykey",
+        )
+        self.assertEqual(
+            radar.normalize_bark_url("https://api.day.app/mykey/Title/Body"),
+            "https://api.day.app/mykey",
+        )
+        with self.assertRaises(ValueError):
+            radar.normalize_bark_url("https://api.day.app/title/body")
+
 
 if __name__ == "__main__":
     unittest.main()
-

@@ -2,7 +2,7 @@
 
 ## 1. 不配置 Bark 或 ntfy，也能使用吗？
 
-**可以。** GitHub Actions 每 6 小时扫描一次，并自动更新 [FREE_GAMES.md](../FREE_GAMES.md)。未配置 `BARK_URL` 和 `NTFY_TOPIC` 时，不会发送任何通知，也不会因为缺少密钥而报错。
+**可以。** GitHub Actions 每 4 小时扫描一次，并自动更新 [FREE_GAMES.md](../FREE_GAMES.md)。未配置 `BARK_URL` 和 `NTFY_TOPIC` 时，不会发送任何通知，也不会因为缺少密钥而报错。
 
 ## 2. 怎么关闭手机推送但保留定时扫描？
 

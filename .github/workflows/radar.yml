@@ -12,9 +12,10 @@ on:
       - 'radar.py'
       - 'tests/**'
       - '.github/workflows/radar.yml'
-  # UTC, every 6 hours (Beijing: 09:17 / 15:17 / 21:17 / 03:17)
+  # UTC, every 4 hours (Beijing: 08:23 / 12:23 / 16:23 / 20:23 / 00:23 / 04:23)
+  # Aligns 16:23 UTC right after Epic's 16:00 UTC daily/weekly rotation.
   schedule:
-    - cron: "17 1,7,13,19 * * *"
+    - cron: "23 */4 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -42,6 +43,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
 
       - name: Set up Python
         uses: actions/setup-python@v5
