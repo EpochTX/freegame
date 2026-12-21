@@ -1,12 +1,20 @@
 # 🎁 免费游戏雷达｜领取状态
 
-> 自动查询 Epic 官方限免和 GamerPower 赠送活动。所有时间和领取资格以活动页面为准。
+> 自动查询 Epic 官方限免、Steam 商店与 GamerPower 赠送活动。所有时间和领取资格以活动页面为准。
 
 > 🕒 **加入时间**指本雷达首次收录时间；Epic 已知起止时间显示为北京时间。 Steam 未提供时区的截止时间保留来源原文，不擅自换算。
 
-**当前：1 款可领取 · 9 款已失效 · 0 款待核实**
+**当前：2 款可领取 · 9 款已失效 · 0 款待核实**
 
-## ✅ 正在免费领取（1）
+## ✅ 正在免费领取（2）
+
+### Epic（1）
+
+- **[Graveyard Keeper](https://store.epicgames.com/zh-CN/p/graveyard-keeper-fa5116)**
+  - 📥 **加入时间**：2026-12-21 13:39（北京时间）
+  - 🕓 **活动开始**：2026-12-21 00:00（北京时间）
+  - ⏳ **截止时间**：2026-12-22 00:00（北京时间）
+  - ℹ️ Epic 官方限时免费；领取时请核对账号所在地区。
 
 ### Steam（1）
 
@@ -92,4 +100,4 @@
 
 ---
 
-来源：[Epic Games Store](https://store.epicgames.com/) · [GamerPower](https://www.gamerpower.com/api-read) · [返回项目说明](./README.md)
+来源：[Epic Games Store](https://store.epicgames.com/) · [Steam Store](https://store.steampowered.com/) · [GamerPower](https://www.gamerpower.com/api-read) · [返回项目说明](./README.md)
