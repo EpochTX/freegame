@@ -1,5 +1,17 @@
 [
   {
+    "id": "epic:b515df1279a240a493e3841f3e6a0dc3:2026-12-24",
+    "platform": "Epic",
+    "title": "Sea of Stars: Sunset Edition",
+    "url": "https://store.epicgames.com/zh-CN/p/sea-of-stars-sunset-edition-c9cf97",
+    "start": "2026-12-24T16:00:00+00:00",
+    "end": "2026-12-25T16:00:00+00:00",
+    "note": "Epic 官方限时免费；领取时请核对账号所在地区。",
+    "added_at": "2026-12-24T18:58:34.096732+00:00",
+    "invalid_reason": "已到截止时间",
+    "invalid_at": "2026-12-25T16:00:00+00:00"
+  },
+  {
     "id": "epic:86cc1add6fcb4338a3507126ecb8c12b:2026-12-23",
     "platform": "Epic",
     "title": "Fortune Seller",
