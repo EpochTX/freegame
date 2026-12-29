@@ -1,5 +1,17 @@
 [
   {
+    "id": "epic:a531d855e14041518358f2d1f743adde:2026-12-28",
+    "platform": "Epic",
+    "title": "Alien: Isolation",
+    "url": "https://store.epicgames.com/zh-CN/p/alien-isolation",
+    "start": "2026-12-28T16:00:00+00:00",
+    "end": "2026-12-29T16:00:00+00:00",
+    "note": "Epic 官方限时免费；领取时请核对账号所在地区。",
+    "added_at": "2026-12-28T19:15:04.638452+00:00",
+    "invalid_reason": "已到截止时间",
+    "invalid_at": "2026-12-29T16:00:00+00:00"
+  },
+  {
     "id": "epic:c44e9c5a41fd409baca8acb28887ecd8:2026-12-27",
     "platform": "Epic",
     "title": "Monument Valley 3",
